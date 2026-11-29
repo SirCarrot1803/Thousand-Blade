@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vạn Kiếm Quy Tông V2 - Hệ Thống Điều Khiển Vạn Kiếm 3D</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>">
+</head>
+<body>
+    <!-- 3D WebGL2 Canvas Layer -->
+    <div id="canvas-container">
+        <canvas id="three-canvas"></canvas>
+    </div>
+
+    <!-- Hidden Video feed for MediaPipe CV -->
+    <video id="webcam-video" playsinline muted></video>
+
+    <!-- Webcam PiP Preview -->
+    <div id="webcam-preview-box" class="interactive">
+        <video id="webcam-preview" autoplay playsinline muted></video>
+    </div>
+
+    <!-- CV 3D Debug Panel (Step 2 Verification Overlay) -->
+    <div id="cv-debug-panel" class="hidden interactive">
+        <div class="debug-header">
+            <span>🔍 DEBUG CV 3D (S_f & n_palm)</span>
+            <span id="debug-lock-badge" class="debug-badge">IDLE</span>
+        </div>
+
+        <div id="debug-fingers">
+            <div class="finger-row" data-f="0">
+                <span class="f-name">Cái</span>
+                <div class="f-bar-wrap">
+                    <div class="f-thresh-low"></div>
+                    <div class="f-thresh-high"></div>
+                    <div class="f-bar-fill" id="f-bar-0"></div>
+                </div>
+                <span class="f-val" id="f-val-0">0.00</span>
+            </div>
+            <div class="finger-row" data-f="1">
+                <span class="f-name">Trỏ</span>
+                <div class="f-bar-wrap">
+                    <div class="f-thresh-low"></div>
+                    <div class="f-thresh-high"></div>
+                    <div class="f-bar-fill" id="f-bar-1"></div>
+                </div>
+                <span class="f-val" id="f-val-1">0.00</span>
+            </div>
+            <div class="finger-row" data-f="2">
+                <span class="f-name">Giữa</span>
+                <div class="f-bar-wrap">
+                    <div class="f-thresh-low"></div>
+                    <div class="f-thresh-high"></div>
+                    <div class="f-bar-fill" id="f-bar-2"></div>
+                </div>
+                <span class="f-val" id="f-val-2">0.00</span>
+            </div>
+            <div class="finger-row" data-f="3">
+                <span class="f-name">Nhẫn</span>
+                <div class="f-bar-wrap">
+                    <div class="f-thresh-low"></div>
+                    <div class="f-thresh-high"></div>
+                    <div class="f-bar-fill" id="f-bar-3"></div>
+                </div>
+                <span class="f-val" id="f-val-3">0.00</span>
+            </div>
+            <div class="finger-row" data-f="4">
+                <span class="f-name">Út</span>
+                <div class="f-bar-wrap">
+                    <div class="f-thresh-low"></div>
+                    <div class="f-thresh-high"></div>
+                    <div class="f-bar-fill" id="f-bar-4"></div>
+                </div>
+                <span class="f-val" id="f-val-4">0.00</span>
+            </div>
+        </div>
+
+        <div class="debug-normal-row">
+            <div class="normal-compass">
+                <svg width="56" height="56" viewBox="-28 -28 56 56">
+                    <circle cx="0" cy="0" r="24" fill="none" stroke="rgba(0,247,255,0.28)" stroke-width="1"/>
+                    <line x1="-24" y1="0" x2="24" y2="0" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                    <line x1="0" y1="-24" x2="0" y2="24" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                    <line id="normal-arrow" x1="0" y1="0" x2="0" y2="0" stroke="#00f7ff" stroke-width="2.5" stroke-linecap="round"/>
+                    <circle id="normal-tip" cx="0" cy="0" r="3.5" fill="#ffaa00"/>
+                </svg>
+            </div>
+            <div class="normal-meta">
+                <div><b>n_palm:</b> <span id="debug-normal-vec">(0.00, 0.00, 1.00)</span></div>
+                <div><b>Votes:</b> <span id="debug-votes">0/5</span> · <b>Lock:</b> <span id="debug-debounce">0ms</span></div>
+                <div><b>dS/dt:</b> <span id="debug-dsdt">0.00</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Drawer Panel -->
+    <div id="settings-panel" class="hidden interactive">
+        <div style="font-weight: 700; margin-bottom: 12px; color: var(--accent-glow);">⚙️ THIẾT LẬP HỆ THỐNG V2</div>
+
+        <div class="setting-row">
+            <div class="setting-label">
+                <span>Mật độ Kiếm 3D:</span>
+                <span id="label-sword-count">3,000 Kiếm</span>
+            </div>
+            <input type="range" id="slider-swords" class="setting-slider" min="500" max="10000" step="100" value="3000">
+            <div class="preset-row">
+                <button class="preset-btn" data-count="500">500 Nét</button>
+                <button class="preset-btn active" data-count="3000">3,000 Chuẩn</button>
+                <button class="preset-btn" data-count="10000">10,000 Vạn</button>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-label">
+                <span>Cường độ Bloom (Threshold 0.82):</span>
+                <span id="label-bloom-val">0.55</span>
+            </div>
+            <input type="range" id="slider-bloom" class="setting-slider" min="0.0" max="1.5" step="0.05" value="0.55">
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-label">
+                <span>Hệ Màu Kiếm Khí:</span>
+            </div>
+            <div class="preset-row">
+                <button class="theme-btn active" data-theme="TAM_SAC">Tam Sắc</button>
+                <button class="theme-btn" data-theme="XANH_LA_NHAT">Xanh Lá</button>
+                <button class="theme-btn" data-theme="MAU_CAM">Cam</button>
+                <button class="theme-btn" data-theme="MAU_VANG">Vàng</button>
+            </div>
+        </div>
+
+        <div class="setting-row toggle-row">
+            <label class="toggle-label">
+                <input type="checkbox" id="chk-show-banner" checked>
+                <span>Hiện Dashboard Tên Thế Kiếm (Phím G)</span>
+            </label>
+        </div>
+
+        <div class="setting-row toggle-row">
+            <label class="toggle-label">
+                <input type="checkbox" id="chk-ar-bg">
+                <span>Nền Camera AR mờ (Phím A)</span>
+            </label>
+        </div>
+
+        <div class="setting-row toggle-row">
+            <label class="toggle-label">
+                <input type="checkbox" id="chk-trails" checked>
+                <span>Vệt Kiếm Khí Đuôi Kiếm (Phím T)</span>
+            </label>
+        </div>
+
+        <div class="setting-row toggle-row">
+            <label class="toggle-label">
+                <input type="checkbox" id="chk-debug-spine">
+                <span>Debug Xương Sống &amp; Bishop Frame (Phím V)</span>
+            </label>
+        </div>
+
+        <div style="font-weight: 700; font-size: 11px; margin: 12px 0 8px; color: var(--accent-glow); border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px;">🐉 DU LONG (DẢI SÓNG BÁM MỤC TIÊU)</div>
+
+        <div class="setting-row">
+            <div class="preset-row">
+                <button class="dulong-preset-btn preset-btn active" data-dulong-preset="DU_LONG_PHA_LANG">Phá Lãng (900)</button>
+                <button class="dulong-preset-btn preset-btn" data-dulong-preset="KIEM_TIEN_XUYEN_VAN">Xuyên Vân (700)</button>
+                <button class="dulong-preset-btn preset-btn" data-dulong-preset="HAI_TRIEU_KIEM_VU">Hải Triều (1800)</button>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-label">
+                <span>Tốc độ bám đầu rồng:</span>
+                <span id="label-dulong-vcruise">65</span>
+            </div>
+            <input type="range" id="slider-dulong-vcruise" class="setting-slider" min="35" max="100" step="1" value="65">
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-label">
+                <span>Bề rộng dải R_max:</span>
+                <span id="label-dulong-rmax">1.40</span>
+            </div>
+            <input type="range" id="slider-dulong-rmax" class="setting-slider" min="0.8" max="2.5" step="0.05" value="1.4">
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-label">
+                <span>Biên độ sóng A_max:</span>
+                <span id="label-dulong-amax">3.6</span>
+            </div>
+            <input type="range" id="slider-dulong-amax" class="setting-slider" min="1.0" max="5.5" step="0.1" value="3.6">
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-label">
+                <span>Chiều dài dải L_flock:</span>
+                <span id="label-dulong-lflock">90</span>
+            </div>
+            <input type="range" id="slider-dulong-lflock" class="setting-slider" min="50" max="125" step="1" value="90">
+        </div>
+
+        <div style="font-size: 11px; color: #94a3b8; line-height: 1.5; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
+            💡 <b>Điều khiển Fallback (Không cần Cam):</b><br>
+            • <b>Phím 0 - 5:</b> Đổi 6 Kiếm Trận (0-5 ngón)<br>
+            • <b>Space:</b> Vạn Kiếm Tề Phát (Phóng loạt)<br>
+            • <b>Giữ Chuột Phải + Kéo:</b> Nghiêng góc cổ tay 3D<br>
+            • <b>G:</b> Ẩn/Hiện Tên Thế · <b>D:</b> Debug CV · <b>V:</b> Debug Spine
+        </div>
+    </div>
+
+    <!-- Cyberpunk & Xianxia HUD Overlay -->
+    <div id="hud-container">
+        <!-- Top Header -->
+        <header class="hud-header">
+            <div class="logo-section">
+                <div class="seal-icon">⚔️</div>
+                <div class="app-title">
+                    <h1>VẠN KIẾM QUY TÔNG V2</h1>
+                    <div class="app-subtitle">DUAL-MATERIAL 3D SWORD SWARM & 3D CV ENGINE</div>
+                </div>
+            </div>
+
+            <div class="hud-stats">
+                <div class="stat-box">
+                    <div class="stat-label">ĐỒ HỌA</div>
+                    <div id="render-fps" class="stat-value">60 FPS</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">AI CV 3D</div>
+                    <div id="cv-fps" class="stat-value">30 FPS</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-label">INSTANCED</div>
+                    <div id="draw-calls-val" class="stat-value" style="color: #00ff88;">2 CALLS</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Center Formation Banner (Dashboard hiển thị tên thế kiếm) -->
+        <div id="formation-dashboard" class="hud-center-banner">
+            <div class="formation-display">
+                <div id="formation-badge" class="formation-badge">IDLE</div>
+                <div id="formation-title" class="formation-title">TÂM KIẾM QUY ẨN</div>
+                <div id="formation-desc" class="formation-desc">Di chuyển chuột hoặc đưa tay vào camera để khởi trận (Phím 0-5, Space)</div>
+            </div>
+
+            <div class="energy-gauge-container">
+                <div class="energy-label">
+                    <span>ĐỘNG NĂNG KIẾM TRẬN</span>
+                    <span id="energy-value">0%</span>
+                </div>
+                <div class="energy-bar">
+                    <div id="energy-fill" class="energy-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Footer Controls -->
+        <footer class="hud-footer">
+            <!-- 6 Formations + Palm Push Selector Buttons -->
+            <div class="formation-selector interactive">
+                <button class="formation-btn" data-mode="HON_NGUYEN" title="Phím 0: Nắm đấm (0 ngón)">
+                    <span class="btn-key">[0]</span>
+                    <span class="btn-name">Hỗn Nguyên</span>
+                </button>
+                <button class="formation-btn" data-mode="DU_LONG" title="Phím 1: Ngón trỏ (1 ngón)">
+                    <span class="btn-key">[1]</span>
+                    <span class="btn-name">Du Long</span>
+                </button>
+                <button class="formation-btn" data-mode="SONG_HOAN" title="Phím 2: Kiếm chỉ (2 ngón)">
+                    <span class="btn-key">[2]</span>
+                    <span class="btn-name">Song Hoàn</span>
+                </button>
+                <button class="formation-btn" data-mode="PHUONG_HOANG" title="Phím 3: Ba ngón (3 ngón)">
+                    <span class="btn-key">[3]</span>
+                    <span class="btn-name">Phượng Hoàng</span>
+                </button>
+                <button class="formation-btn" data-mode="THANH_LIEN" title="Phím 4: Bốn ngón (4 ngón)">
+                    <span class="btn-key">[4]</span>
+                    <span class="btn-name">Thanh Liên</span>
+                </button>
+                <button class="formation-btn" data-mode="VAN_KIEM_QUY_TONG" title="Phím 5: Xòe 5 ngón">
+                    <span class="btn-key">[5]</span>
+                    <span class="btn-name">Quy Tông</span>
+                </button>
+                <button class="formation-btn push-btn" data-mode="VAN_KIEM_TE_PHAT" title="Phím Space: Đẩy chưởng phóng loạt">
+                    <span class="btn-key">[Space]</span>
+                    <span class="btn-name">Tề Phát</span>
+                </button>
+            </div>
+
+            <!-- Action Buttons Right -->
+            <div class="action-controls interactive">
+                <button id="btn-toggle-camera" class="ctrl-btn">
+                    📷 Bật Camera
+                </button>
+                <button id="btn-toggle-sound" class="ctrl-btn">
+                    🔊 Âm Thanh
+                </button>
+                <button id="btn-toggle-debug" class="ctrl-btn" title="Màn hình Debug CV 3D (Phím D)">
+                    🔍 Debug CV
+                </button>
+                <button id="btn-toggle-banner" class="ctrl-btn active" title="Ẩn/Hiện Dashboard tên thế kiếm (Phím G)">
+                    🏷️ Tên Thế
+                </button>
+                <button id="btn-settings-toggle" class="ctrl-btn" title="Cài đặt">
+                    ⚙️
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Vendor Libraries (Three.js + UnrealBloomPass + MediaPipe Hands) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <!-- Project V2 Application Modules -->
+    <script src="js/SwordGeometry.js"></script>
+    <script src="js/HandTracker.js"></script>
+    <script src="js/GestureEngine.js"></script>
+    <script src="js/GestureClassifier.js"></script>
+    <script src="js/Formations.js"></script>
+    <script src="js/DuLongFlock.js"></script>
+    <script src="js/SwordSwarmEngine.js"></script>
+    <script src="js/SwordSwarmCPU.js"></script>
+    <script src="js/SwordRenderer.js"></script>
+    <script src="js/TrailSystem.js"></script>
+    <script src="js/PostFX.js"></script>
+    <script src="js/PostProcessing.js"></script>
+    <script src="js/SoundEffects.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
